@@ -7,6 +7,7 @@ import br.edu.atitus.productservice.dtos.ProductDTO;
 import br.edu.atitus.productservice.entities.ProductEntity;
 import br.edu.atitus.productservice.repositories.ProductRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,13 +21,15 @@ public class ProductController {
 
     private final ProductRepository repository;
     private final CurrencyClient currencyClient;
+    private final CacheManager cacheManager;
 
     @Value("${server.port}")
     private String port;
 
-    public ProductController(ProductRepository repository, CurrencyClient currencyClient) {
+    public ProductController(ProductRepository repository, CurrencyClient currencyClient, CacheManager cacheManager) {
         this.repository = repository;
         this.currencyClient = currencyClient;
+        this.cacheManager = cacheManager;
     }
 
 
@@ -45,9 +48,23 @@ public class ProductController {
         if (targetCurrency.equals(product.getCurrency())) {
             convertedPrice = product.getPrice();
         } else {
-            CurrencyResponse currency = currencyClient.getCurrency(product.getCurrency(),targetCurrency);
-            convertedPrice = currency.conversionRate() * product.getPrice();
-            environment = environment + " - " + currency.environment();
+            String nameCache = "ConvertedValue";
+            String keyCache = product.getCurrency() + "-" + targetCurrency;
+            Double convertedValue = cacheManager.getCache(nameCache).get(keyCache,Double.class);
+            if (convertedValue == null) {
+                CurrencyResponse currency = currencyClient.getCurrency(product.getCurrency(), targetCurrency);
+                if (currency != null) {
+                    convertedPrice = currency.conversionRate() * product.getPrice();
+                    environment = environment + " - " + currency.environment();
+                    cacheManager.getCache(nameCache).put(keyCache, currency.conversionRate());
+                } else {
+                    convertedPrice = -1.0;
+                    environment = environment + " - Currency fallback";
+                }
+                } else {
+                convertedPrice = convertedValue * product.getPrice();
+                environment = environment + " - Currency in cache";
+            }
         }
 
         ProductDTO dto = new ProductDTO(
