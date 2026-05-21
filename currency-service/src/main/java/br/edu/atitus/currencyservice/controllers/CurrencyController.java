@@ -41,22 +41,28 @@ public class CurrencyController {
         if (source.equals(target)) {
             currency.setConversionRate(1.0);
         } else {
-            Double sourceRate = 1.0;
-            Double targetRate = 1.0;
-            if (!source.equals("BRL")) {
-                BCBResponse response = bcbClient.getBCBCurrency(source);
-                if (response.value().isEmpty()) throw new Exception("Currency not found");
-                sourceRate = response.value().get(0).cotacaoVenda();
-            }
+            try {
+                Double sourceRate = 1.0;
+                Double targetRate = 1.0;
+                if (!source.equals("BRL")) {
+                    BCBResponse response = bcbClient.getBCBCurrency(source);
+                    if (response.value().isEmpty()) throw new Exception("Currency not found");
+                    sourceRate = response.value().get(0).cotacaoVenda();
+                }
 
-            if (!target.equals("BRL")) {
-                BCBResponse response = bcbClient.getBCBCurrency(target);
-                if (response.value().isEmpty()) throw new Exception("Currency not found");
-                targetRate = response.value().get(0).cotacaoVenda();
-            }
+                if (!target.equals("BRL")) {
+                    BCBResponse response = bcbClient.getBCBCurrency(target);
+                    if (response.value().isEmpty()) throw new Exception("Currency not found");
+                    targetRate = response.value().get(0).cotacaoVenda();
+                }
 
-            currency.setConversionRate(sourceRate / targetRate);
-            dataSource = "Banco Central do Brasil";
+                currency.setConversionRate(sourceRate / targetRate);
+                dataSource = "Banco Central do Brasil";
+            } catch (Exception e) {
+                currency = repository.findBySourceCurrencyAndTargetCurrency(source,target).
+                        orElseThrow(() -> new Exception("Currency not found"));
+                dataSource = "Local database";
+            }
 
         }
 
